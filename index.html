@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Heart Protocol</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #ffffff;
+      font-family: "Courier New", Courier, monospace;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Экран терминала */
+    #intro {
+      width: 100%;
+      max-width: 420px;
+      padding: 24px;
+      text-align: left;
+      cursor: pointer;
+      transition: opacity 0.6s ease;
+    }
+
+    .line {
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 10px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .line.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .sys {
+      color: #ff3b5c;
+    }
+
+    .ready {
+      color: #6ee7b7;
+      font-weight: bold;
+    }
+
+    .msg {
+      color: #ffffff;
+      margin-top: 14px;
+      font-size: 15px;
+    }
+
+    .btn-wrap {
+      margin-top: 18px;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+
+    .btn-wrap.visible {
+      opacity: 1;
+    }
+
+    .secret-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #9e1b32;
+      color: #ffffff;
+      border: 1px solid #ff3b5c;
+      padding: 12px 22px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(255, 59, 92, 0.35);
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    .secret-btn:active {
+      transform: scale(0.97);
+      background: #c2213e;
+    }
+
+    .hint {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #888888;
+    }
+
+    /* Контейнер сердца */
+    #heart-stage {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+      transition: opacity 2s ease;
+    }
+
+    #heart-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      max-width: 720px;
+      max-height: 680px;
+    }
+
+    .love-word {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-weight: 600;
+      color: #ff4d6d;
+      letter-spacing: 0.3px;
+      pointer-events: none;
+      opacity: 0;
+      animation: fadeInWord 0.7s ease forwards;
+      text-shadow: 0 0 10px rgba(255, 77, 109, 0.6);
+    }
+
+    @keyframes fadeInWord {
+      from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.6);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="intro">
+    <div id="line1" class="line sys">[system] Initializing heart.PROTOCOL_v2.0...</div>
+    <div id="line2" class="line"><span class="sys">[status]</span> <span id="status-text">LOADING...</span></div>
+    <div id="line3" class="line msg">&gt; Секретное сообщение для тебя, открой его</div>
+    <div id="btnWrap" class="btn-wrap">
+      <button class="secret-btn" id="openBtn">🔓 СЕКРЕТНОЕ СООБЩЕНИЕ</button>
+      <div class="hint">(или просто нажми в любом месте)</div>
+    </div>
+  </div>
+
+  <div id="heart-stage">
+    <div id="heart-container"></div>
+  </div>
+
+  <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      const tg = window.Telegram.WebApp;
+      tg.ready();
+      tg.expand();
+      if (tg.setHeaderColor) tg.setHeaderColor("#000000");
+      if (tg.setBackgroundColor) tg.setBackgroundColor("#000000");
+    }
+
+    const phrases = [
+      "Я тебя люблю", "I love you", "Te amo", "Je t'aime",
+      "Ich liebe dich", "Ti amo", "사랑해", "我爱你",
+      "愛してる", "Seni seviyorum", "Eu te amo", "Anh yêu em",
+      "Σ' αγαπώ", "Kocham cię", "Ik hou van jou", "Jag älskar dig",
+      "ฉันรักเธอ", "Aku cinta kamu", "मैं तुमसे प्यार करता हूँ",
+      "Te iubesc", "Miluji tě", "Я тебе кохаю", "Szeretlek"
+    ];
+
+    const line1 = document.getElementById("line1");
+    const line2 = document.getElementById("line2");
+    const statusText = document.getElementById("status-text");
+    const line3 = document.getElementById("line3");
+    const btnWrap = document.getElementById("btnWrap");
+    const intro = document.getElementById("intro");
+    const heartStage = document.getElementById("heart-stage");
+    const heartContainer = document.getElementById("heart-container");
+
+    setTimeout(() => line1.classList.add("visible"), 300);
+    setTimeout(() => line2.classList.add("visible"), 1000);
+    setTimeout(() => {
+      statusText.textContent = "READY";
+      statusText.classList.add("ready");
+    }, 1800);
+    setTimeout(() => line3.classList.add("visible"), 2300);
+    setTimeout(() => btnWrap.classList.add("visible"), 2800);
+
+    let started = false;
+
+    function startHeartAnimation() {
+      if (started) return;
+      started = true;
+
+      intro.style.opacity = "0";
+      setTimeout(() => {
+        intro.style.display = "none";
+        heartStage.style.display = "flex";
+        buildHeart();
+      }, 600);
+    }
+
+    document.body.addEventListener("click", () => {
+      if (btnWrap.classList.contains("visible")) {
+        startHeartAnimation();
+      }
+    });
+
+    function heartPoint(t, scale = 1) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y = -(
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t)
+      );
+      return { x: x * scale, y: y * scale };
+    }
+
+    function buildHeart() {
+      const rect = heartContainer.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2 + 12;
+      const baseScale = Math.min(rect.width, rect.height) / 36;
+
+      // Разреженные слои с хорошим расстоянием между фразами
+      const layers = [
+        { scale: 1.0, count: 28, size: 12 },
+        { scale: 0.74, count: 20, size: 11 },
+        { scale: 0.48, count: 12, size: 10 },
+        { scale: 0.22, count: 5, size: 10 }
+      ];
+
+      const points = [];
+      layers.forEach((layer) => {
+        for (let i = 0; i < layer.count; i++) {
+          const t = (i / layer.count) * Math.PI * 2;
+          const pt = heartPoint(t, baseScale * layer.scale);
+          points.push({
+            x: cx + pt.x,
+            y: cy + pt.y,
+            size: layer.size
+          });
+        }
+      });
+
+      const stepDelay = 95;
+
+      points.forEach((pt, index) => {
+        setTimeout(() => {
+          const el = document.createElement("span");
+          el.className = "love-word";
+          el.textContent = phrases[index % phrases.length];
+          el.style.left = `${pt.x}px`;
+          el.style.top = `${pt.y}px`;
+          el.style.fontSize = `${pt.size}px`;
+          heartContainer.appendChild(el);
+        }, index * stepDelay);
+      });
+
+      const totalTime = points.length * stepDelay + 3500;
+      setTimeout(() => {
+        heartStage.style.opacity = "0";
+      }, totalTime);
+    }
+  </script>
+</body>
+</html>
